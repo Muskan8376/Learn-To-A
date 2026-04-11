@@ -2,7 +2,7 @@ const { StudyMaterial, User, Transaction } = require('../models');
 const { Op } = require('sequelize');
 
 /**
- * GET /api/marketplace
+ * GET     /api/marketplace
  * Browse all public materials (with search + filters)
  */
 const browseMarketplace = async (req, res, next) => {
