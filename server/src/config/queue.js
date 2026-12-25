@@ -1,9 +1,9 @@
 const { Queue } = require('bullmq');
-const { redisConnection, redisAvailable } = require('./redis');
+const { redisConnection } = require('./redis');
 
 let materialQueue = null;
 
-if (redisConnection && redisAvailable !== false) {
+if (redisConnection) {
   try {
     // ─── Material Processing Queue ───────────────────────────
     // Jobs: PDF text extraction → AI summary → Flashcard generation
@@ -23,8 +23,6 @@ if (redisConnection && redisAvailable !== false) {
   } catch (err) {
     console.warn('⚠️   BullMQ queue initialization skipped (background jobs disabled):', err.message);
   }
-} else {
-  console.warn('⚠️   Redis unavailable. Material processing jobs will be skipped.');
 }
 
 module.exports = { materialQueue };

@@ -1,5 +1,7 @@
 const { StudyMaterial, Flashcard } = require('../models');
 const { materialQueue } = require('../config/queue');
+const { isRedisAvailable } = require('../config/redis');
+const { processMaterialById } = require('../services/materialProcessor');
 const path = require('path');
 
 /**
@@ -30,8 +32,8 @@ const uploadMaterial = async (req, res, next) => {
       processing_status: 'pending',
     });
 
-    // Enqueue background job (if Redis is available)
-    if (materialQueue) {
+    // Enqueue background job (if Redis is available) or process in-process
+    if (materialQueue && isRedisAvailable()) {
       await materialQueue.add(
         'process',
         { materialId: material.id },
@@ -48,15 +50,20 @@ const uploadMaterial = async (req, res, next) => {
         },
       });
     } else {
-      console.warn('⚠️   Material queue unavailable. Skipping background job for material:', material.id);
+      console.log('ℹ️   Redis disabled — processing material in-process:', material.id);
+      setImmediate(() => {
+        processMaterialById(material.id).catch((err) => {
+          console.error('In-process material error:', err.message);
+        });
+      });
       return res.status(202).json({
         success: true,
-        message: 'File uploaded. Background processing is temporarily unavailable.',
+        message: 'File uploaded successfully. AI processing has started.',
         data: {
           id: material.id,
           title: material.title,
           file_type: material.file_type,
-          processing_status: 'pending',
+          processing_status: 'processing',
         },
       });
     }
@@ -136,13 +143,15 @@ const getMaterialStatus = async (req, res, next) => {
 
     // Try to get job progress from BullMQ (if available)
     let progress = 0;
-    if (materialQueue) {
+    if (materialQueue && isRedisAvailable()) {
       try {
         const job = await materialQueue.getJob(material.id);
         if (job) {
           progress = job.progress || 0;
         }
       } catch (_) { /* queue might not have the job anymore */ }
+    } else if (material.processing_status === 'processing') {
+      progress = 50;
     }
 
     if (material.processing_status === 'completed') progress = 100;

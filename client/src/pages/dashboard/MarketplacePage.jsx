@@ -7,6 +7,21 @@ import {
 import { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import api from '../../services/api';
+import useAuthStore from '../../store/authStore';
+
+const loadRazorpayScript = () =>
+  new Promise((resolve) => {
+    if (window.Razorpay) {
+      resolve(true);
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
 
 const fadeUp = {
   hidden: { opacity: 0, y: 20 },
@@ -24,6 +39,7 @@ const tabs = [
    BROWSE TAB
    ═══════════════════════════════════════════════════ */
 const BrowseTab = () => {
+  const user = useAuthStore((s) => s.user);
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -51,22 +67,91 @@ const BrowseTab = () => {
 
   const handleBuy = async (materialId) => {
     setBuyingId(materialId);
+    let modalOpened = false;
     try {
       const { data } = await api.post('/marketplace/buy/create-order', { materialId });
-      if (data.success) {
-        if (data.data?.free) {
-          toast.success('Free material added to your library!');
-        } else if (data.data?.mock) {
-          toast.success(data.message || 'Purchase successful (mock mode)!');
-        } else {
-          toast.success(data.message || 'Purchase successful!');
-        }
-        fetchListings(); // refresh to show "Purchased"
+      if (!data.success) {
+        toast.error(data.message || 'Purchase failed');
+        return;
       }
+
+      if (data.data?.free) {
+        toast.success('Free material added to your library!');
+        fetchListings();
+        return;
+      }
+
+      if (data.data?.mock) {
+        toast.success(data.message || 'Purchase successful (mock mode)!');
+        fetchListings();
+        return;
+      }
+
+      if (data.data?.order_id && data.data?.key_id) {
+        const sdkLoaded = await loadRazorpayScript();
+        if (!sdkLoaded || !window.Razorpay) {
+          toast.error('Failed to load Razorpay Checkout. Check your internet connection.');
+          return;
+        }
+
+        const options = {
+          key: data.data.key_id,
+          amount: data.data.amount,
+          currency: data.data.currency || 'INR',
+          name: 'Lecture-to-A',
+          description: data.data.material_title || 'Study Material',
+          order_id: data.data.order_id,
+          prefill: {
+            name: user?.name || '',
+            email: user?.email || '',
+          },
+          theme: {
+            color: '#6366f1',
+          },
+          handler: async (response) => {
+            try {
+              const verifyRes = await api.post('/marketplace/buy/verify', {
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              });
+              if (verifyRes.data?.success) {
+                toast.success(verifyRes.data.message || 'Payment verified successfully!');
+                fetchListings();
+              } else {
+                toast.error(verifyRes.data?.message || 'Payment verification failed.');
+              }
+            } catch (verifyErr) {
+              toast.error(verifyErr.response?.data?.message || 'Payment verification failed.');
+            } finally {
+              setBuyingId(null);
+            }
+          },
+          modal: {
+            ondismiss: () => {
+              toast('Payment cancelled');
+              setBuyingId(null);
+            },
+          },
+        };
+
+        const rzp = new window.Razorpay(options);
+        rzp.on('payment.failed', (resp) => {
+          toast.error(resp.error?.description || 'Payment failed. Please try again.');
+          setBuyingId(null);
+        });
+        modalOpened = true;
+        rzp.open();
+        return;
+      }
+
+      toast.error('Unexpected payment response from server.');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Purchase failed');
     } finally {
-      setBuyingId(null);
+      if (!modalOpened) {
+        setBuyingId(null);
+      }
     }
   };
 
