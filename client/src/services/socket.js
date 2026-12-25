@@ -8,7 +8,9 @@ let socket = null;
 export function getSocket(token) {
   if (socket && socket.connected) return socket;
 
-  socket = io({
+  const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || undefined;
+
+  socket = io(SOCKET_URL, {
     auth: { token },
     transports: ['websocket', 'polling'],
     reconnection: true,
