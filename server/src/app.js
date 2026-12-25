@@ -15,16 +15,21 @@ const app = express();
 app.set('trust proxy', 1);
 
 // ─── Security ────────────────────────────────────────────
-const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:3000')
+const defaultOrigins = [
+  'http://localhost:3000',
+  'https://learn-to-a.vercel.app',
+];
+const envOrigins = (process.env.CLIENT_URL || '')
   .split(',')
   .map((o) => o.trim().replace(/\/+$/, ''))
   .filter(Boolean);
+const allowedOrigins = [...new Set([...defaultOrigins, ...envOrigins])];
 
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
 }));
 app.use(cors({
-  origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
+  origin: allowedOrigins,
   credentials: true,
 }));
 
