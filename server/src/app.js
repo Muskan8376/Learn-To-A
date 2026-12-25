@@ -11,10 +11,20 @@ const indexRoutes = require('./routes/index');
 
 const app = express();
 
+// ─── Proxy (Nginx / AWS ALB) ─────────────────────────────
+app.set('trust proxy', 1);
+
 // ─── Security ────────────────────────────────────────────
-app.use(helmet());
+const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:3000')
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+}));
 app.use(cors({
-  origin: process.env.CLIENT_URL || 'http://localhost:3000',
+  origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
   credentials: true,
 }));
 

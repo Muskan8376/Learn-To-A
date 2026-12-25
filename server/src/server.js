@@ -23,8 +23,8 @@ const startServer = async () => {
   // Make io accessible from routes if needed
   app.set('io', io);
 
-  // 4. Start server
-  httpServer.listen(PORT, () => {
+  // 4. Start server (bind 0.0.0.0 for AWS EC2/Docker/ALB)
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`\n🚀  Lecture-to-A server running on http://localhost:${PORT}`);
     console.log(`💬  Socket.IO ready for real-time chat`);
     console.log(`📦  Environment: ${process.env.NODE_ENV || 'development'}`);

@@ -9,6 +9,14 @@ const sequelize = new Sequelize(
     port: parseInt(process.env.DB_PORT, 10) || 3306,
     dialect: 'mysql',
     logging: process.env.NODE_ENV === 'development' ? console.log : false,
+    ...(process.env.DB_SSL === 'true' && {
+      dialectOptions: {
+        ssl: {
+          require: true,
+          rejectUnauthorized: false,
+        },
+      },
+    }),
     pool: {
       max: 10,
       min: 2,

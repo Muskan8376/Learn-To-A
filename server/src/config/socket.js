@@ -11,9 +11,14 @@ const { ChatMessage, CommunityMember, User } = require('../models');
  * Initialize Socket.IO on the HTTP server
  */
 function initializeSocket(httpServer) {
+  const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:3000')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
   const io = new Server(httpServer, {
     cors: {
-      origin: process.env.CLIENT_URL || 'http://localhost:3000',
+      origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
       credentials: true,
     },
     pingTimeout: 60000,
